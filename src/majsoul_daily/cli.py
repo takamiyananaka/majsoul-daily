@@ -1,0 +1,122 @@
+"""Command-line entry point for Majsoul daily automation."""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import sys
+from datetime import datetime
+from pathlib import Path
+
+from majsoul_daily.browser import MajsoulBrowser
+from majsoul_daily.config import AppConfig
+from majsoul_daily.notifier import (
+    build_failure_email,
+    build_success_email,
+    send_email_notification,
+)
+from majsoul_daily.scheduler import apply_random_delay_if_enabled
+from majsoul_daily.workflow import WorkflowError, run_daily_workflow
+
+
+def _configure_logging(logs_dir: Path) -> None:
+    logs_dir.mkdir(parents=True, exist_ok=True)
+    log_file = logs_dir / f"run_{datetime.now():%Y%m%d}.log"
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+        handlers=[
+            logging.StreamHandler(sys.stdout),
+            logging.FileHandler(log_file, encoding="utf-8"),
+        ],
+    )
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="majsoul-daily",
+        description="Mahjong Soul daily gift purchase & revive coin automation",
+    )
+    parser.add_argument(
+        "--mode",
+        choices=("run", "login", "capture"),
+        default="run",
+        help="Execution mode: `run` (daily task), `login` (manual login), `capture` (take calibration screenshots).",
+    )
+    parser.add_argument(
+        "--headed",
+        action="store_true",
+        help="Show browser window instead of running headless.",
+    )
+    parser.add_argument(
+        "--random-delay",
+        action="store_true",
+        help="Wait a random offset within the configured window (ignored when MAJSOUL_FIXED_RUN_TIME is set).",
+    )
+    return parser
+
+
+def _run_login_mode(config: AppConfig) -> int:
+    print("正在打开雀魂网页版，请在浏览器窗口中完成登录。")
+    print("进入游戏大厅后，回到此终端按 Enter 键保存登录态并退出。")
+    with MajsoulBrowser(config):
+        input("登录完成后按 Enter 键退出...")
+    print(f"登录态已保存至: {config.user_data_dir.resolve()}")
+    return 0
+
+
+def _run_capture_mode(config: AppConfig) -> int:
+    print("截图校准模式已启动（固定视口 1280x720）。")
+    print("请在浏览器中切换到目标界面后，按 Enter 键截图；输入 q 后按 Enter 退出。")
+    with MajsoulBrowser(config) as page:
+        index = 1
+        while True:
+            cmd = input(f"[第 {index} 张] 按 Enter 截图（输入 q 退出）: ").strip().lower()
+            if cmd == "q":
+                break
+            out_path = config.logs_dir / f"capture_{datetime.now():%Y%m%d_%H%M%S}_{index:02d}.png"
+            page.screenshot(path=str(out_path), type="png")
+            print(f"已保存截图: {out_path}")
+            index += 1
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    """CLI entry point returning process exit code."""
+    parser = _build_parser()
+    args = parser.parse_args(argv)
+
+    config = AppConfig()
+    if args.headed or args.mode in ("login", "capture"):
+        config = config.model_copy(update={"headless": False})
+
+    _configure_logging(config.logs_dir)
+    logger = logging.getLogger(__name__)
+
+    if args.mode == "login":
+        return _run_login_mode(config)
+    if args.mode == "capture":
+        return _run_capture_mode(config)
+
+    try:
+        apply_random_delay_if_enabled(config, use_random_delay=args.random_delay)
+        with MajsoulBrowser(config) as page:
+            report = run_daily_workflow(page, config)
+        logger.info("Daily workflow finished: %s", report)
+        subject, body = build_success_email(report, datetime.now())
+        send_email_notification(config, subject, body)
+        return 0
+    except WorkflowError as err:
+        logger.error("Workflow stopped: %s", err)
+        subject, body = build_failure_email(err, datetime.now())
+        send_email_notification(config, subject, body)
+        return 2
+    except Exception as err:
+        logger.exception("Unexpected error during daily run: %s", err)
+        subject, body = build_failure_email(err, datetime.now())
+        send_email_notification(config, subject, body)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

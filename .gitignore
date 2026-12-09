@@ -1,0 +1,17 @@
+# 浏览器持久化数据目录（包含个人登录态，绝对不要提交到 GitHub）
+browser_profile/
+browser_profile_*/
+
+# 运行日志与调试截图
+logs/
+
+# 个人隐私配置文件（包含邮箱、授权码、账号密码）
+.env
+.env.*
+!.env.example
+
+# Python 缓存与测试产物
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
