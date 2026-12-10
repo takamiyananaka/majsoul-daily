@@ -21,7 +21,7 @@ if (-not (Test-Path $BatFile)) {
 }
 
 $FixedTime = ""
-$WindowStart = "11:00"
+$WindowStart = "14:00"
 
 if (Test-Path $EnvFile) {
     Get-Content $EnvFile -Encoding UTF8 | ForEach-Object {

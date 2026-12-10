@@ -22,6 +22,10 @@ class LoginRequiredError(WorkflowError):
     """Raised when the browser session is not logged in and manual login is needed."""
 
 
+class MaintenanceError(WorkflowError):
+    """Raised when the game server is currently under maintenance."""
+
+
 class MissingTemplatesError(WorkflowError):
     """Raised when required UI template screenshots are missing."""
 
@@ -118,6 +122,11 @@ def ensure_lobby_ready(
     while time.monotonic() < deadline:
         if interactor.find("lobby_anchor.png") is not None:
             break
+        if interactor.has_template_file("maintenance_ok.png") and interactor.find("maintenance_ok.png") is not None:
+            interactor.save_debug_screenshot("server_maintenance")
+            raise MaintenanceError(
+                "Game server is currently under maintenance (maintenance dialog detected)."
+            )
         if interactor.has_template_file("confirm_dialog.png") and interactor.click_if_found("confirm_dialog.png"):
             logger.info("Dismissed network/system confirm dialog.")
             continue

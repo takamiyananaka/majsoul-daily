@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import logging
 import smtplib
+import time
 from datetime import datetime
 from email.message import EmailMessage
+from pathlib import Path
 
 from majsoul_daily.config import AppConfig
 from majsoul_daily.workflow import DailyRunReport
@@ -36,12 +38,35 @@ def build_failure_email(error: BaseException, failed_at: datetime) -> tuple[str,
         f"失败时间: {failed_at:%Y-%m-%d %H:%M:%S}\n"
         f"错误类型: {error_type}\n"
         f"失败原因: {error}\n\n"
-        "请检查本地 `logs/` 目录下的运行日志与失败截图以排查问题。\n"
+        "如本次失败触发了截图，已作为附件附在本邮件中（同时保存在本地 `logs/` 目录）。\n"
     )
     return subject, body
 
 
-def send_email_notification(config: AppConfig, subject: str, body: str) -> bool:
+def find_latest_recent_screenshot(
+    logs_dir: Path,
+    max_age_sec: float = 300.0,
+) -> Path | None:
+    """Return the newest PNG screenshot in `logs_dir` created within `max_age_sec`."""
+    if not logs_dir.is_dir():
+        return None
+    now_ts = time.time()
+    candidates = [
+        path
+        for path in logs_dir.glob("*.png")
+        if path.is_file() and (now_ts - path.stat().st_mtime) <= max_age_sec
+    ]
+    if not candidates:
+        return None
+    return max(candidates, key=lambda path: path.stat().st_mtime)
+
+
+def send_email_notification(
+    config: AppConfig,
+    subject: str,
+    body: str,
+    attachment_path: Path | None = None,
+) -> bool:
     """Send an email via SMTP_SSL when configured. Never raises on delivery error."""
     if not config.smtp_enabled:
         logger.debug("SMTP notification disabled; skipping email.")
@@ -58,6 +83,14 @@ def send_email_notification(config: AppConfig, subject: str, body: str) -> bool:
     message["From"] = config.smtp_user
     message["To"] = config.notify_to
     message.set_content(body, subtype="plain", charset="utf-8")
+
+    if attachment_path is not None and attachment_path.is_file():
+        message.add_attachment(
+            attachment_path.read_bytes(),
+            maintype="image",
+            subtype="png",
+            filename=attachment_path.name,
+        )
 
     try:
         with smtplib.SMTP_SSL(config.smtp_host, config.smtp_port, timeout=20) as server:

@@ -13,6 +13,7 @@ from majsoul_daily.config import AppConfig
 from majsoul_daily.notifier import (
     build_failure_email,
     build_success_email,
+    find_latest_recent_screenshot,
     send_email_notification,
 )
 from majsoul_daily.scheduler import apply_random_delay_if_enabled
@@ -109,12 +110,14 @@ def main(argv: list[str] | None = None) -> int:
     except WorkflowError as err:
         logger.error("Workflow stopped: %s", err)
         subject, body = build_failure_email(err, datetime.now())
-        send_email_notification(config, subject, body)
+        screenshot = find_latest_recent_screenshot(config.logs_dir)
+        send_email_notification(config, subject, body, attachment_path=screenshot)
         return 2
     except Exception as err:
         logger.exception("Unexpected error during daily run: %s", err)
         subject, body = build_failure_email(err, datetime.now())
-        send_email_notification(config, subject, body)
+        screenshot = find_latest_recent_screenshot(config.logs_dir)
+        send_email_notification(config, subject, body, attachment_path=screenshot)
         return 1
 
 

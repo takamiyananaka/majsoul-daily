@@ -60,11 +60,11 @@ class AppConfig(BaseSettings):
         description="Optional fixed daily run time in HH:MM (24h). Overrides random window.",
     )
     random_window_start: str = Field(
-        default="11:00",
+        default="14:00",
         description="Start of daily random run window in HH:MM (24h).",
     )
     random_window_end: str = Field(
-        default="13:00",
+        default="17:00",
         description="End of daily random run window in HH:MM (24h).",
     )
 
