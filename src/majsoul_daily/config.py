@@ -46,7 +46,7 @@ class AppConfig(BaseSettings):
     match_threshold: float = Field(default=0.82, ge=0.5, le=0.99)
     action_delay_sec: float = Field(default=1.2, ge=0.2, le=10.0)
     page_load_timeout_ms: int = Field(default=60_000, ge=10_000)
-    game_ready_timeout_sec: float = Field(default=90.0, ge=15.0, le=300.0)
+    game_ready_timeout_sec: float = Field(default=180.0, ge=15.0, le=300.0)
     max_popup_closes: int = Field(default=12, ge=1, le=50)
     max_buy_attempts: int = Field(default=30, ge=1, le=100)
 

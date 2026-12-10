@@ -122,7 +122,7 @@ def ensure_lobby_ready(
     while time.monotonic() < deadline:
         if interactor.find("lobby_anchor.png") is not None:
             break
-        if interactor.has_template_file("maintenance_ok.png") and interactor.find("maintenance_ok.png") is not None:
+        if interactor.has_template_file("maintenance_ok.png") and interactor.find("maintenance_ok.png", threshold=0.90) is not None:
             interactor.save_debug_screenshot("server_maintenance")
             raise MaintenanceError(
                 "Game server is currently under maintenance (maintenance dialog detected)."
