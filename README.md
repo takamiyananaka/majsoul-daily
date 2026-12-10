@@ -73,8 +73,10 @@ python -m majsoul_daily.cli --mode login --headed
 | 配置项 | 必选 / 可选 | 默认值 | 说明 |
 | :--- | :---: | :--- | :--- |
 | `MAJSOUL_FIXED_RUN_TIME` | 可选 | 空 | 固定每日运行时间（24 小时制 `HH:MM`，如 `12:30`）。**留空时启用下方的随机时间窗；填写后将严格按固定时间执行** |
-| `MAJSOUL_RANDOM_WINDOW_START` | 可选 | `14:00` | 随机时间窗起点（仅在 `MAJSOUL_FIXED_RUN_TIME` 留空时生效） |
-| `MAJSOUL_RANDOM_WINDOW_END` | 可选 | `17:00` | 随机时间窗终点（每天在起点与终点之间随机等待后执行，避开官方维护并降低规律性） |
+| `MAJSOUL_RANDOM_WINDOW_START` | 可选 | `11:00` | 随机时间窗起点（仅在 `MAJSOUL_FIXED_RUN_TIME` 留空时生效） |
+| `MAJSOUL_RANDOM_WINDOW_END` | 可选 | `13:00` | 随机时间窗终点（每天在起点与终点之间随机等待后执行，降低固定时间点规律性） |
+| `MAJSOUL_TRANSIENT_RETRY_INTERVAL_MINUTES` | 可选 | `30` | 遇到游戏维护、网络波动等非代码问题时，等待多少分钟后自动重试 |
+| `MAJSOUL_TRANSIENT_MAX_RETRIES` | 可选 | `3` | 非代码问题自动重试的最大次数（每次都会先发邮件说明原因） |
 
 ### 3. 每日邮箱通知配置（可选）
 
@@ -111,7 +113,7 @@ python -m majsoul_daily.cli --mode run --headed
 powershell -ExecutionPolicy Bypass -File .\scripts\register_task.ps1
 ```
 
-- **默认随机模式**：`.env` 中 `MAJSOUL_FIXED_RUN_TIME` 留空时，系统每天 `14:00` 触发脚本并在 `14:00 ~ 17:00` 之间随机延迟后执行。
+- **默认随机模式**：`.env` 中 `MAJSOUL_FIXED_RUN_TIME` 留空时，系统每天 `11:00` 触发脚本并在 `11:00 ~ 13:00` 之间随机延迟后执行；若恰逢官方维护或网络波动，会先发邮件通知原因并按配置间隔自动重试。
 - **固定时间模式**：在 `.env` 中填入 `MAJSOUL_FIXED_RUN_TIME=12:30` 等具体时间后，**重新运行一次 `register_task.ps1`** 即可按固定时间准点执行。
 - **修改或卸载定时任务**：
   ```powershell

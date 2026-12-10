@@ -23,24 +23,24 @@ from majsoul_daily.workflow import DailyRunReport
 
 def test_random_delay_within_default_window() -> None:
     config = AppConfig(_env_file=None)
-    now = datetime(2026, 12, 9, 14, 0, 0)
+    now = datetime(2026, 12, 9, 11, 0, 0)
     rng = random.Random(42)
 
     delay = compute_random_delay_seconds(config, now=now, rng=rng)
-    assert 0 <= delay <= 10800
+    assert 0 <= delay <= 7200
 
 
 def test_fixed_run_time_disables_random_delay() -> None:
-    config = AppConfig(_env_file=None, fixed_run_time="15:30")
-    now = datetime(2026, 12, 9, 14, 0, 0)
+    config = AppConfig(_env_file=None, fixed_run_time="12:30")
+    now = datetime(2026, 12, 9, 11, 0, 0)
 
-    assert config.fixed_run_time == "15:30"
+    assert config.fixed_run_time == "12:30"
     assert compute_random_delay_seconds(config, now=now) == 0
 
 
 def test_past_window_end_returns_zero_delay() -> None:
     config = AppConfig(_env_file=None)
-    now = datetime(2026, 12, 9, 17, 5, 0)
+    now = datetime(2026, 12, 9, 13, 5, 0)
 
     assert compute_random_delay_seconds(config, now=now) == 0
 
@@ -129,3 +129,67 @@ def test_send_email_attaches_recent_screenshot(
     attachments = list(sent_msg.iter_attachments())
     assert len(attachments) == 1
     assert attachments[0].get_filename() == "fail_20261210.png"
+
+
+def test_cli_retries_on_maintenance_then_succeeds(
+    tmp_path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from majsoul_daily import cli
+    from majsoul_daily.workflow import MaintenanceError
+
+    cfg = AppConfig(
+        _env_file=None,
+        logs_dir=tmp_path / "logs",
+        user_data_dir=tmp_path / "profile",
+        templates_dir=tmp_path / "templates",
+        transient_retry_interval_minutes=15,
+        transient_max_retries=2,
+    )
+    monkeypatch.setattr(cli, "AppConfig", lambda: cfg)
+
+    class DummyBrowser:
+        def __init__(self, config: AppConfig) -> None:
+            self.config = config
+
+        def __enter__(self) -> object:
+            return object()
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+    monkeypatch.setattr(cli, "MajsoulBrowser", DummyBrowser)
+
+    calls = {"count": 0}
+
+    def fake_workflow(page: object, config: AppConfig) -> DailyRunReport:
+        calls["count"] += 1
+        if calls["count"] == 1:
+            raise MaintenanceError("under maintenance")
+        return DailyRunReport(
+            logged_in=True,
+            popups_closed=0,
+            gifts_bought=2,
+            revive_claimed=True,
+            stopped_reason="insufficient_coin_disabled_button",
+        )
+
+    monkeypatch.setattr(cli, "run_daily_workflow", fake_workflow)
+
+    slept: list[float] = []
+    monkeypatch.setattr(cli.time, "sleep", lambda sec: slept.append(sec))
+
+    notified: list[str] = []
+    monkeypatch.setattr(
+        cli,
+        "send_email_notification",
+        lambda config, subject, body, attachment_path=None: notified.append(subject) or True,
+    )
+
+    exit_code = cli.main(["--mode", "run"])
+    assert exit_code == 0
+    assert calls["count"] == 2
+    assert slept == [15 * 60]
+    assert len(notified) == 2
+    assert "自动重试" in notified[0]
+    assert "执行成功" in notified[1]

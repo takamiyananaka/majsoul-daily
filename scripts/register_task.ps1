@@ -21,7 +21,7 @@ if (-not (Test-Path $BatFile)) {
 }
 
 $FixedTime = ""
-$WindowStart = "14:00"
+$WindowStart = "11:00"
 
 if (Test-Path $EnvFile) {
     Get-Content $EnvFile -Encoding UTF8 | ForEach-Object {
@@ -56,7 +56,7 @@ $Settings = New-ScheduledTaskSettingsSet `
     -AllowStartIfOnBatteries `
     -DontStopIfGoingOnBatteries `
     -StartWhenAvailable `
-    -ExecutionTimeLimit (New-TimeSpan -Hours 3)
+    -ExecutionTimeLimit (New-TimeSpan -Hours 6)
 
 Register-ScheduledTask `
     -TaskName $TaskName `

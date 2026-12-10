@@ -5,10 +5,11 @@ from __future__ import annotations
 import argparse
 import logging
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
-from majsoul_daily.browser import MajsoulBrowser
+from majsoul_daily.browser import BrowserLaunchError, MajsoulBrowser
 from majsoul_daily.config import AppConfig
 from majsoul_daily.notifier import (
     build_failure_email,
@@ -17,7 +18,12 @@ from majsoul_daily.notifier import (
     send_email_notification,
 )
 from majsoul_daily.scheduler import apply_random_delay_if_enabled
-from majsoul_daily.workflow import WorkflowError, run_daily_workflow
+from majsoul_daily.workflow import (
+    LoginRequiredError,
+    MaintenanceError,
+    WorkflowError,
+    run_daily_workflow,
+)
 
 
 def _configure_logging(logs_dir: Path) -> None:
@@ -99,26 +105,61 @@ def main(argv: list[str] | None = None) -> int:
     if args.mode == "capture":
         return _run_capture_mode(config)
 
-    try:
-        apply_random_delay_if_enabled(config, use_random_delay=args.random_delay)
-        with MajsoulBrowser(config) as page:
-            report = run_daily_workflow(page, config)
-        logger.info("Daily workflow finished: %s", report)
-        subject, body = build_success_email(report, datetime.now())
-        send_email_notification(config, subject, body)
-        return 0
-    except WorkflowError as err:
-        logger.error("Workflow stopped: %s", err)
-        subject, body = build_failure_email(err, datetime.now())
-        screenshot = find_latest_recent_screenshot(config.logs_dir)
-        send_email_notification(config, subject, body, attachment_path=screenshot)
-        return 2
-    except Exception as err:
-        logger.exception("Unexpected error during daily run: %s", err)
-        subject, body = build_failure_email(err, datetime.now())
-        screenshot = find_latest_recent_screenshot(config.logs_dir)
-        send_email_notification(config, subject, body, attachment_path=screenshot)
-        return 1
+    apply_random_delay_if_enabled(config, use_random_delay=args.random_delay)
+
+    max_attempts = 1 + config.transient_max_retries
+    for attempt in range(1, max_attempts + 1):
+        try:
+            with MajsoulBrowser(config) as page:
+                report = run_daily_workflow(page, config)
+            logger.info("Daily workflow finished: %s", report)
+            subject, body = build_success_email(report, datetime.now())
+            send_email_notification(config, subject, body)
+            return 0
+        except (MaintenanceError, BrowserLaunchError, LoginRequiredError) as err:
+            has_more_attempts = attempt < max_attempts
+            retry_minutes = (
+                config.transient_retry_interval_minutes if has_more_attempts else None
+            )
+            logger.warning(
+                "Transient failure on attempt %d/%d (%s): %s",
+                attempt,
+                max_attempts,
+                type(err).__name__,
+                err,
+            )
+            subject, body = build_failure_email(
+                err,
+                datetime.now(),
+                retry_in_minutes=retry_minutes,
+                attempt=attempt,
+                max_attempts=max_attempts,
+            )
+            screenshot = find_latest_recent_screenshot(config.logs_dir)
+            send_email_notification(config, subject, body, attachment_path=screenshot)
+            if not has_more_attempts:
+                return 2
+            logger.info(
+                "Waiting %d minutes before retry attempt %d/%d...",
+                config.transient_retry_interval_minutes,
+                attempt + 1,
+                max_attempts,
+            )
+            time.sleep(config.transient_retry_interval_minutes * 60)
+        except WorkflowError as err:
+            logger.error("Workflow stopped: %s", err)
+            subject, body = build_failure_email(err, datetime.now())
+            screenshot = find_latest_recent_screenshot(config.logs_dir)
+            send_email_notification(config, subject, body, attachment_path=screenshot)
+            return 2
+        except Exception as err:
+            logger.exception("Unexpected error during daily run: %s", err)
+            subject, body = build_failure_email(err, datetime.now())
+            screenshot = find_latest_recent_screenshot(config.logs_dir)
+            send_email_notification(config, subject, body, attachment_path=screenshot)
+            return 1
+
+    return 2
 
 
 if __name__ == "__main__":

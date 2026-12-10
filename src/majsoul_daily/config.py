@@ -60,12 +60,24 @@ class AppConfig(BaseSettings):
         description="Optional fixed daily run time in HH:MM (24h). Overrides random window.",
     )
     random_window_start: str = Field(
-        default="14:00",
+        default="11:00",
         description="Start of daily random run window in HH:MM (24h).",
     )
     random_window_end: str = Field(
-        default="17:00",
+        default="13:00",
         description="End of daily random run window in HH:MM (24h).",
+    )
+    transient_retry_interval_minutes: int = Field(
+        default=30,
+        ge=1,
+        le=240,
+        description="Minutes to wait before retrying after maintenance/network errors.",
+    )
+    transient_max_retries: int = Field(
+        default=3,
+        ge=0,
+        le=10,
+        description="Max retry attempts for transient maintenance/network failures.",
     )
 
     # Email notification settings (loaded exclusively from .env / environment).
