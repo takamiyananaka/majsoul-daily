@@ -144,6 +144,7 @@ def _query_scheduled_task(task_name: str = DEFAULT_TASK_NAME) -> dict[str, Any]:
             text=True,
             timeout=5,
             check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         if proc.returncode == 0 and proc.stdout.strip():
             return json.loads(proc.stdout.strip())
@@ -284,6 +285,7 @@ def _make_handler(
                     capture_output=True,
                     text=True,
                     check=False,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                 )
                 if proc.returncode != 0:
                     self._send_json(
