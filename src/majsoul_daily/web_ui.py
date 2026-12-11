@@ -8,6 +8,7 @@ import os
 import subprocess
 import sys
 import threading
+import urllib.request
 import webbrowser
 from datetime import datetime
 from http import HTTPStatus
@@ -183,7 +184,10 @@ class _ControlPanelState:
             return True
 
 
-def _make_handler(state: _ControlPanelState) -> type[BaseHTTPRequestHandler]:
+def _make_handler(
+    state: _ControlPanelState,
+    shutdown_cb: Any = None,
+) -> type[BaseHTTPRequestHandler]:
     class ControlPanelHandler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: object) -> None:
             logger.debug("WebUI HTTP: " + format, *args)
@@ -267,13 +271,13 @@ def _make_handler(state: _ControlPanelState) -> type[BaseHTTPRequestHandler]:
                 self._send_json(HTTPStatus.OK, {"message": f"测试邮件已发送至 {cfg.notify_to}，请查收！"})
                 return
 
-            if self.path in ("/api/action/register-task", "/api/action/unregister-task"):
-                script_name = (
-                    "register_task.ps1"
-                    if self.path == "/api/action/register-task"
-                    else "unregister_task.ps1"
-                )
-                script_path = state.root_dir / "scripts" / script_name
+            if self.path in ("/api/action/register-task", "/api/action/unregister-task", "/api/action/create-shortcut"):
+                script_map = {
+                    "/api/action/register-task": "register_task.ps1",
+                    "/api/action/unregister-task": "unregister_task.ps1",
+                    "/api/action/create-shortcut": "create_shortcut.ps1",
+                }
+                script_path = state.root_dir / "scripts" / script_map[self.path]
                 proc = subprocess.run(
                     ["powershell", "-ExecutionPolicy", "Bypass", "-File", str(script_path)],
                     cwd=str(state.root_dir),
@@ -287,7 +291,13 @@ def _make_handler(state: _ControlPanelState) -> type[BaseHTTPRequestHandler]:
                         {"error": proc.stderr.strip() or proc.stdout.strip() or "脚本执行失败"},
                     )
                     return
-                self._send_json(HTTPStatus.OK, {"message": proc.stdout.strip() or "定时任务操作成功！"})
+                self._send_json(HTTPStatus.OK, {"message": proc.stdout.strip() or "操作成功！"})
+                return
+
+            if self.path == "/api/action/shutdown":
+                self._send_json(HTTPStatus.OK, {"message": "控制台服务正在退出..."})
+                if shutdown_cb is not None:
+                    threading.Thread(target=shutdown_cb, daemon=True).start()
                 return
 
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
@@ -302,21 +312,59 @@ def create_ui_server(
 ) -> ThreadingHTTPServer:
     """Create the localhost control panel HTTP server."""
     state = _ControlPanelState(root_dir or _project_root())
-    return ThreadingHTTPServer((host, port), _make_handler(state))
+    holder: dict[str, ThreadingHTTPServer] = {}
+
+    def _shutdown() -> None:
+        srv = holder.get("server")
+        if srv is not None:
+            srv.shutdown()
+
+    server = ThreadingHTTPServer((host, port), _make_handler(state, shutdown_cb=_shutdown))
+    holder["server"] = server
+    return server
+
+
+def _check_existing_ui_url(port_file: Path) -> str | None:
+    if not port_file.is_file():
+        return None
+    try:
+        port = int(port_file.read_text(encoding="utf-8").strip())
+        url = f"http://127.0.0.1:{port}/api/status"
+        with urllib.request.urlopen(url, timeout=1.0) as resp:
+            if resp.status == 200:
+                return f"http://127.0.0.1:{port}/"
+    except Exception:
+        return None
+    return None
 
 
 def launch_ui(open_browser: bool = True, port: int = 0) -> None:
-    """Start the local web control panel and block until Ctrl+C."""
-    server = create_ui_server(port=port)
+    """Start the local web control panel and block until exit."""
+    root = _project_root()
+    logs_dir = root / "logs"
+    logs_dir.mkdir(parents=True, exist_ok=True)
+    port_file = logs_dir / "ui_port.txt"
+
+    existing_url = _check_existing_ui_url(port_file)
+    if existing_url is not None:
+        if open_browser:
+            webbrowser.open(existing_url)
+        return
+
+    server = create_ui_server(root_dir=root, port=port)
     actual_port = server.server_address[1]
+    port_file.write_text(str(actual_port), encoding="utf-8")
     url = f"http://127.0.0.1:{actual_port}/"
-    print(f"雀魂日常自动化控制台已启动: {url}")
-    print("按 Ctrl+C 关闭控制台（关闭页面前请先点击「保存全部配置」）。")
+    if sys.stdout is not None:
+        print(f"雀魂日常自动化控制台已启动: {url}")
+        print("在网页右上角点击「退出软件」或按 Ctrl+C 关闭控制台。")
     if open_browser:
         webbrowser.open(url)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\n控制台已关闭。")
+        if sys.stdout is not None:
+            print("\n控制台已关闭。")
     finally:
+        port_file.unlink(missing_ok=True)
         server.server_close()

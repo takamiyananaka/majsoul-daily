@@ -96,6 +96,15 @@ def test_web_ui_http_endpoints(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
         with pytest.raises(urllib.error.HTTPError) as exc_info:
             urllib.request.urlopen(req, timeout=5)
         assert exc_info.value.code == 400
+
+        shutdown_req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/action/shutdown",
+            data=b"",
+            method="POST",
+        )
+        with urllib.request.urlopen(shutdown_req, timeout=5) as resp:
+            assert resp.status == 200
+            assert "退出" in json.loads(resp.read().decode("utf-8"))["message"]
     finally:
         server.shutdown()
         server.server_close()

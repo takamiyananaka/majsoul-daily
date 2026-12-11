@@ -1,6 +1,3 @@
 @echo off
 setlocal
-cd /d "%~dp0"
-set "PYTHONPATH=%cd%\src"
-python -m majsoul_daily.cli --mode ui
-pause
+start "" wscript.exe "%~dp0scripts\launch_ui.vbs"
