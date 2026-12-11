@@ -1,0 +1,518 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>雀魂日常自动化控制台</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-2: #0b1220;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #f59e0b;
+      --accent-hover: #d97706;
+      --ok: #22c55e;
+      --warn: #eab308;
+      --err: #ef4444;
+      --focus: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+    }
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 24px 16px 48px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    h1 { margin: 0; font-size: 1.5rem; }
+    .subtitle { margin: 4px 0 0; color: var(--muted); font-size: 0.92rem; }
+    .status-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+    .stat-label { font-size: 0.82rem; color: var(--muted); }
+    .stat-value { font-size: 1.05rem; font-weight: 600; margin-top: 4px; }
+    .badge-ok { color: var(--ok); }
+    .badge-warn { color: var(--warn); }
+    .badge-err { color: var(--err); }
+    .actions-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    button {
+      font: inherit;
+      cursor: pointer;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      padding: 9px 15px;
+      background: #273449;
+      color: var(--text);
+      font-weight: 500;
+      transition: background 0.15s;
+    }
+    button:hover:not(:disabled) { background: #334155; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    button.primary {
+      background: var(--accent);
+      color: #0f172a;
+      border-color: var(--accent);
+      font-weight: 700;
+    }
+    button.primary:hover:not(:disabled) { background: var(--accent-hover); }
+    button.danger {
+      border-color: #7f1d1d;
+      background: #450a0a;
+      color: #fecaca;
+    }
+    button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+    }
+    .toast {
+      min-height: 24px;
+      margin-bottom: 16px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      font-size: 0.92rem;
+    }
+    .toast.ok { border-color: var(--ok); color: #bbf7d0; }
+    .toast.err { border-color: var(--err); color: #fecaca; }
+    form { display: flex; flex-direction: column; gap: 18px; }
+    fieldset {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface);
+      padding: 16px 18px;
+      margin: 0;
+    }
+    legend {
+      padding: 0 8px;
+      font-weight: 700;
+      color: var(--accent);
+      font-size: 1rem;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px;
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 5px;
+      margin-bottom: 12px;
+    }
+    .field:last-child { margin-bottom: 0; }
+    label { font-size: 0.9rem; font-weight: 600; }
+    .hint { font-size: 0.8rem; color: var(--muted); }
+    input[type="text"], input[type="email"], input[type="password"], input[type="number"], input[type="time"], input[type="url"] {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 8px 10px;
+      color: var(--text);
+      font: inherit;
+    }
+    input:user-invalid { border-color: var(--err); }
+    .radio-row, .check-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      align-items: center;
+      margin-top: 4px;
+    }
+    .inline-opt {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .log-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      font-family: Consolas, monospace;
+      font-size: 0.82rem;
+      white-space: pre-wrap;
+      max-height: 240px;
+      overflow-y: auto;
+      color: #cbd5e1;
+    }
+    .save-bar {
+      display: flex;
+      justify-content: flex-end;
+      gap: 12px;
+      align-items: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>雀魂每日自动化控制台</h1>
+        <p class="subtitle">可视化配置账号、定时运行时间与邮箱通知，无需手动编辑配置文件</p>
+      </div>
+      <button type="button" id="refreshBtn">刷新状态</button>
+    </header>
+
+    <section class="status-grid" aria-label="运行状态">
+      <div class="card">
+        <div class="stat-label">游戏登录态（browser_profile）</div>
+        <div class="stat-value" id="profileStatus">检测中...</div>
+      </div>
+      <div class="card">
+        <div class="stat-label">Windows 每日定时任务</div>
+        <div class="stat-value" id="taskStatus">检测中...</div>
+      </div>
+      <div class="card">
+        <div class="stat-label">邮箱自动提醒</div>
+        <div class="stat-value" id="smtpStatus">检测中...</div>
+      </div>
+    </section>
+
+    <section class="card" style="margin-bottom: 16px;">
+      <div class="stat-label" style="margin-bottom: 8px;">快捷操作（新手引导：1. 保存下方配置 → 2. 点「首次登录」→ 3. 点「启用定时任务」）</div>
+      <div class="actions-bar">
+        <button type="button" id="loginBtn">打开浏览器首次登录</button>
+        <button type="button" id="runNowBtn" class="primary">立即试跑一次</button>
+        <button type="button" id="testEmailBtn">发送测试邮件</button>
+        <button type="button" id="registerTaskBtn">启用 / 更新定时任务</button>
+        <button type="button" id="unregisterTaskBtn" class="danger">停用定时任务</button>
+      </div>
+      <div id="statusMsg" class="toast" role="status" aria-live="polite">就绪：修改下方配置后请点击“保存全部配置”。</div>
+    </section>
+
+    <form id="configForm" aria-label="系统配置表单">
+      <fieldset>
+        <legend>1. 游戏区服与账号设置</legend>
+        <div class="field">
+          <label>选择区服</label>
+          <div class="radio-row">
+            <label class="inline-opt"><input type="radio" name="serverPreset" value="https://game.maj-soul.com/1/"> 国服 / 繁中账号密码服</label>
+            <label class="inline-opt"><input type="radio" name="serverPreset" value="https://game.maj-soul.net/1/"> 日服</label>
+            <label class="inline-opt"><input type="radio" name="serverPreset" value="https://mahjongsoul.game.yo-star.com/"> 国际服</label>
+            <label class="inline-opt"><input type="radio" name="serverPreset" value="custom"> 自定义</label>
+          </div>
+        </div>
+        <div class="field">
+          <label for="server_url">网页版地址</label>
+          <input type="url" id="server_url" name="server_url" required autocorrect="off" autocapitalize="none" spellcheck="false">
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="email">备选游戏账号（可选）</label>
+            <input type="text" id="email" name="email" autocomplete="username" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="已保存登录态时可留空">
+          </div>
+          <div class="field">
+            <label for="password">备选游戏密码（可选）</label>
+            <input type="password" id="password" name="password" autocomplete="current-password" placeholder="留空表示保持原有密码不变">
+            <span class="hint" id="passwordHint">未设置</span>
+          </div>
+        </div>
+        <div class="check-row">
+          <label class="inline-opt">
+            <input type="checkbox" id="headless" name="headless">
+            后台无头隐藏浏览器（不勾选则真正执行时可看见游戏画面）
+          </label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>2. 定时运行时间与重试策略</legend>
+        <div class="field">
+          <label>每日运行时间模式</label>
+          <div class="radio-row">
+            <label class="inline-opt"><input type="radio" name="scheduleMode" value="random"> 随机时间窗（防检测，等待期无黑框）</label>
+            <label class="inline-opt"><input type="radio" name="scheduleMode" value="fixed"> 固定时间准点运行</label>
+          </div>
+        </div>
+        <div class="grid-2" id="randomWindowGroup">
+          <div class="field">
+            <label for="random_window_start">随机窗口开始时间</label>
+            <input type="time" id="random_window_start" name="random_window_start" required>
+          </div>
+          <div class="field">
+            <label for="random_window_end">随机窗口结束时间</label>
+            <input type="time" id="random_window_end" name="random_window_end" required>
+          </div>
+        </div>
+        <div class="field" id="fixedTimeGroup" style="display:none;">
+          <label for="fixed_run_time">固定运行时间（24小时制）</label>
+          <input type="time" id="fixed_run_time" name="fixed_run_time">
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="transient_retry_interval_minutes">遇维护/网络故障重试间隔（分钟）</label>
+            <input type="number" id="transient_retry_interval_minutes" name="transient_retry_interval_minutes" min="1" max="240" required>
+          </div>
+          <div class="field">
+            <label for="transient_max_retries">最大自动重试次数</label>
+            <input type="number" id="transient_max_retries" name="transient_max_retries" min="0" max="10" required>
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>3. 每日邮箱通知设置（成功 / 失败原因 + 截图）</legend>
+        <div class="field">
+          <label class="inline-opt">
+            <input type="checkbox" id="smtp_enabled" name="smtp_enabled">
+            开启每日结果邮件自动提醒
+          </label>
+        </div>
+        <div class="field">
+          <label>常见邮箱一键预设</label>
+          <div class="actions-bar" style="margin-bottom: 0;">
+            <button type="button" data-smtp-preset="qq">QQ 邮箱 (smtp.qq.com:465)</button>
+            <button type="button" data-smtp-preset="163">163 邮箱 (smtp.163.com:465)</button>
+            <button type="button" data-smtp-preset="gmail">Gmail (smtp.gmail.com:465)</button>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="smtp_host">SMTP 服务器</label>
+            <input type="text" id="smtp_host" name="smtp_host" autocorrect="off" autocapitalize="none" spellcheck="false">
+          </div>
+          <div class="field">
+            <label for="smtp_port">SMTP SSL 端口</label>
+            <input type="number" id="smtp_port" name="smtp_port" min="1" max="65535" required>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="smtp_user">发件人邮箱</label>
+            <input type="email" id="smtp_user" name="smtp_user" autocomplete="email" autocorrect="off" autocapitalize="none" spellcheck="false">
+          </div>
+          <div class="field">
+            <label for="smtp_password">SMTP 授权码（非邮箱登录密码）</label>
+            <input type="password" id="smtp_password" name="smtp_password" placeholder="留空表示保持原有授权码不变">
+            <span class="hint" id="smtpPasswordHint">未设置</span>
+          </div>
+        </div>
+        <div class="field">
+          <label for="notify_to">接收通知的邮箱</label>
+          <input type="email" id="notify_to" name="notify_to" autocomplete="email" autocorrect="off" autocapitalize="none" spellcheck="false">
+        </div>
+      </fieldset>
+
+      <div class="save-bar">
+        <button type="submit" id="saveBtn" class="primary">保存全部配置到 .env</button>
+      </div>
+    </form>
+
+    <section class="card" style="margin-top: 20px;">
+      <div class="stat-label" style="margin-bottom: 8px;">今日运行日志（logs/）</div>
+      <div class="log-box" id="logBox">暂无日志</div>
+    </section>
+  </div>
+
+  <script>
+    const msgEl = document.getElementById("statusMsg");
+    const form = document.getElementById("configForm");
+    const saveBtn = document.getElementById("saveBtn");
+    const serverUrlInput = document.getElementById("server_url");
+
+    function showMsg(text, type = "") {
+      msgEl.textContent = text;
+      msgEl.className = "toast" + (type ? " " + type : "");
+    }
+
+    function syncScheduleModeUI() {
+      const mode = document.querySelector('input[name="scheduleMode"]:checked')?.value || "random";
+      document.getElementById("randomWindowGroup").style.display = mode === "random" ? "grid" : "none";
+      document.getElementById("fixedTimeGroup").style.display = mode === "fixed" ? "flex" : "none";
+    }
+
+    function syncServerPresetFromUrl() {
+      const val = serverUrlInput.value.trim();
+      const presets = Array.from(document.querySelectorAll('input[name="serverPreset"]'));
+      const matched = presets.find((r) => r.value === val);
+      if (matched) {
+        matched.checked = true;
+      } else {
+        document.querySelector('input[name="serverPreset"][value="custom"]').checked = true;
+      }
+    }
+
+    document.querySelectorAll('input[name="serverPreset"]').forEach((radio) => {
+      radio.addEventListener("change", () => {
+        if (radio.value !== "custom") {
+          serverUrlInput.value = radio.value;
+        }
+      });
+    });
+    serverUrlInput.addEventListener("input", syncServerPresetFromUrl);
+
+    document.querySelectorAll('input[name="scheduleMode"]').forEach((radio) => {
+      radio.addEventListener("change", syncScheduleModeUI);
+    });
+
+    const smtpPresets = {
+      qq: { host: "smtp.qq.com", port: 465 },
+      163: { host: "smtp.163.com", port: 465 },
+      gmail: { host: "smtp.gmail.com", port: 465 },
+    };
+    document.querySelectorAll("[data-smtp-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const p = smtpPresets[btn.dataset.smtpPreset];
+        if (p) {
+          document.getElementById("smtp_host").value = p.host;
+          document.getElementById("smtp_port").value = p.port;
+          document.getElementById("smtp_enabled").checked = true;
+          showMsg(`已应用 ${btn.dataset.smtpPreset.toUpperCase()} 邮箱服务器预设，请填写邮箱与授权码后保存。`);
+        }
+      });
+    });
+
+    async function loadStatus() {
+      try {
+        const res = await fetch("/api/status");
+        const data = await res.json();
+        const cfg = data.config;
+
+        serverUrlInput.value = cfg.server_url || "";
+        syncServerPresetFromUrl();
+        document.getElementById("email").value = cfg.email || "";
+        document.getElementById("password").value = "";
+        document.getElementById("passwordHint").textContent = cfg.has_password ? "已配置（留空则保留原密码）" : "未配置";
+        document.getElementById("headless").checked = Boolean(cfg.headless);
+
+        if (cfg.fixed_run_time) {
+          document.querySelector('input[name="scheduleMode"][value="fixed"]').checked = true;
+          document.getElementById("fixed_run_time").value = cfg.fixed_run_time;
+        } else {
+          document.querySelector('input[name="scheduleMode"][value="random"]').checked = true;
+        }
+        document.getElementById("random_window_start").value = cfg.random_window_start || "11:00";
+        document.getElementById("random_window_end").value = cfg.random_window_end || "13:00";
+        document.getElementById("transient_retry_interval_minutes").value = cfg.transient_retry_interval_minutes;
+        document.getElementById("transient_max_retries").value = cfg.transient_max_retries;
+        syncScheduleModeUI();
+
+        document.getElementById("smtp_enabled").checked = Boolean(cfg.smtp_enabled);
+        document.getElementById("smtp_host").value = cfg.smtp_host || "smtp.qq.com";
+        document.getElementById("smtp_port").value = cfg.smtp_port || 465;
+        document.getElementById("smtp_user").value = cfg.smtp_user || "";
+        document.getElementById("smtp_password").value = "";
+        document.getElementById("smtpPasswordHint").textContent = cfg.has_smtp_password ? "已配置（留空则保留原授权码）" : "未配置";
+        document.getElementById("notify_to").value = cfg.notify_to || "";
+
+        const profileEl = document.getElementById("profileStatus");
+        profileEl.textContent = data.profile_exists ? "已保存（可免密直进）" : "未保存（请先点首次登录）";
+        profileEl.className = "stat-value " + (data.profile_exists ? "badge-ok" : "badge-warn");
+
+        const taskEl = document.getElementById("taskStatus");
+        if (data.task.exists) {
+          taskEl.textContent = `${data.task.state} · 下次: ${data.task.next_run || "待定"}`;
+          taskEl.className = "stat-value badge-ok";
+        } else {
+          taskEl.textContent = "未注册定时任务";
+          taskEl.className = "stat-value badge-warn";
+        }
+
+        const smtpEl = document.getElementById("smtpStatus");
+        smtpEl.textContent = cfg.smtp_enabled ? `已开启 (${cfg.notify_to || "未填收件人"})` : "未开启";
+        smtpEl.className = "stat-value " + (cfg.smtp_enabled ? "badge-ok" : "badge-warn");
+
+        document.getElementById("logBox").textContent = data.recent_log || "暂无今日运行日志";
+      } catch (err) {
+        showMsg("读取状态失败：" + err.message, "err");
+      }
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      saveBtn.disabled = true;
+      const mode = document.querySelector('input[name="scheduleMode"]:checked')?.value || "random";
+      const payload = {
+        server_url: serverUrlInput.value.trim(),
+        email: document.getElementById("email").value.trim(),
+        password: document.getElementById("password").value,
+        headless: document.getElementById("headless").checked,
+        fixed_run_time: mode === "fixed" ? document.getElementById("fixed_run_time").value : "",
+        random_window_start: document.getElementById("random_window_start").value,
+        random_window_end: document.getElementById("random_window_end").value,
+        transient_retry_interval_minutes: Number(document.getElementById("transient_retry_interval_minutes").value),
+        transient_max_retries: Number(document.getElementById("transient_max_retries").value),
+        smtp_enabled: document.getElementById("smtp_enabled").checked,
+        smtp_host: document.getElementById("smtp_host").value.trim(),
+        smtp_port: Number(document.getElementById("smtp_port").value),
+        smtp_user: document.getElementById("smtp_user").value.trim(),
+        smtp_password: document.getElementById("smtp_password").value,
+        notify_to: document.getElementById("notify_to").value.trim(),
+      };
+      try {
+        const res = await fetch("/api/config", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const result = await res.json();
+        if (!res.ok) throw new Error(result.error || "保存失败");
+        showMsg(result.message, "ok");
+        await loadStatus();
+      } catch (err) {
+        showMsg("保存失败：" + err.message, "err");
+      } finally {
+        saveBtn.disabled = false;
+      }
+    });
+
+    async function triggerAction(endpoint, label) {
+      showMsg(`正在执行：${label}...`);
+      try {
+        const res = await fetch(endpoint, { method: "POST" });
+        const result = await res.json();
+        if (!res.ok) throw new Error(result.error || "操作失败");
+        showMsg(result.message, "ok");
+        setTimeout(loadStatus, 1000);
+      } catch (err) {
+        showMsg(`${label}失败：` + err.message, "err");
+      }
+    }
+
+    document.getElementById("refreshBtn").addEventListener("click", loadStatus);
+    document.getElementById("loginBtn").addEventListener("click", () => triggerAction("/api/action/login", "打开浏览器首次登录"));
+    document.getElementById("runNowBtn").addEventListener("click", () => triggerAction("/api/action/run", "立即试跑一次"));
+    document.getElementById("testEmailBtn").addEventListener("click", () => triggerAction("/api/action/test-email", "发送测试邮件"));
+    document.getElementById("registerTaskBtn").addEventListener("click", () => triggerAction("/api/action/register-task", "启用/更新定时任务"));
+    document.getElementById("unregisterTaskBtn").addEventListener("click", () => triggerAction("/api/action/unregister-task", "停用定时任务"));
+
+    loadStatus();
+    setInterval(loadStatus, 8000);
+  </script>
+</body>
+</html>

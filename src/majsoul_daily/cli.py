@@ -46,9 +46,9 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--mode",
-        choices=("run", "login", "capture", "wait"),
+        choices=("run", "login", "capture", "wait", "ui"),
         default="run",
-        help="Execution mode: `run` (daily task), `login` (manual login), `capture` (screenshots), `wait` (sleep random window only).",
+        help="Execution mode: `run` (daily task), `login` (manual login), `capture` (screenshots), `wait` (sleep window), `ui` (web config panel).",
     )
     parser.add_argument(
         "--headed",
@@ -106,6 +106,11 @@ def main(argv: list[str] | None = None) -> int:
         return _run_capture_mode(config)
     if args.mode == "wait":
         apply_random_delay_if_enabled(config, use_random_delay=args.random_delay)
+        return 0
+    if args.mode == "ui":
+        from majsoul_daily.web_ui import launch_ui
+
+        launch_ui(open_browser=True)
         return 0
 
     apply_random_delay_if_enabled(config, use_random_delay=args.random_delay)
