@@ -193,3 +193,29 @@ def test_cli_retries_on_maintenance_then_succeeds(
     assert len(notified) == 2
     assert "自动重试" in notified[0]
     assert "执行成功" in notified[1]
+
+
+def test_cli_wait_mode_runs_delay_without_browser(
+    tmp_path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from majsoul_daily import cli
+
+    cfg = AppConfig(
+        _env_file=None,
+        logs_dir=tmp_path / "logs",
+        user_data_dir=tmp_path / "profile",
+        templates_dir=tmp_path / "templates",
+    )
+    monkeypatch.setattr(cli, "AppConfig", lambda: cfg)
+
+    called: list[bool] = []
+    monkeypatch.setattr(
+        cli,
+        "apply_random_delay_if_enabled",
+        lambda config, use_random_delay: called.append(use_random_delay) or 0,
+    )
+
+    exit_code = cli.main(["--mode", "wait", "--random-delay"])
+    assert exit_code == 0
+    assert called == [True]

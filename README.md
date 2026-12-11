@@ -64,7 +64,7 @@ python -m majsoul_daily.cli --mode login --headed
 | 配置项 | 必选 / 可选 | 默认值 | 说明 |
 | :--- | :---: | :--- | :--- |
 | `MAJSOUL_SERVER_URL` | **必选**（有默认） | `https://game.maj-soul.com/1/` | 雀魂网页版地址（国服/繁中账号服：`https://game.maj-soul.com/1/`；日服：`https://game.maj-soul.net/1/`；国际服：`https://mahjongsoul.game.yo-star.com/`） |
-| `MAJSOUL_HEADLESS` | 可选 | `true` | 是否无头静默运行；调试时可改为 `false` 或命令行加 `--headed` |
+| `MAJSOUL_HEADLESS` | 可选 | `false` | 是否无头隐藏浏览器；默认 `false` 以便真正执行时可直观看到游戏画面与购买动作 |
 | `MAJSOUL_EMAIL` | 可选 | 空 | 备选登录账号（依赖 `browser_profile/` 免密时无需填写） |
 | `MAJSOUL_PASSWORD` | 可选 | 空 | 备选登录密码（依赖 `browser_profile/` 免密时无需填写） |
 
@@ -113,7 +113,7 @@ python -m majsoul_daily.cli --mode run --headed
 powershell -ExecutionPolicy Bypass -File .\scripts\register_task.ps1
 ```
 
-- **默认随机模式**：`.env` 中 `MAJSOUL_FIXED_RUN_TIME` 留空时，系统每天 `11:00` 触发脚本并在 `11:00 ~ 13:00` 之间随机延迟后执行；若恰逢官方维护或网络波动，会先发邮件通知原因并按配置间隔自动重试。
+- **默认随机模式**：`.env` 中 `MAJSOUL_FIXED_RUN_TIME` 留空时，系统每天 `11:00` 通过静默启动器在后台无窗口等待随机延迟（`11:00 ~ 13:00` 之间）；到点真正开始执行时才弹出日志终端与浏览器窗口，完整展示游戏画面与购买流程。若恰逢官方维护或网络波动，会先发邮件通知原因并按配置间隔自动重试。
 - **固定时间模式**：在 `.env` 中填入 `MAJSOUL_FIXED_RUN_TIME=12:30` 等具体时间后，**重新运行一次 `register_task.ps1`** 即可按固定时间准点执行。
 - **修改或卸载定时任务**：
   ```powershell

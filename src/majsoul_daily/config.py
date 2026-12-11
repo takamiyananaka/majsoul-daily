@@ -33,7 +33,7 @@ class AppConfig(BaseSettings):
         description="Mahjong Soul web client URL.",
     )
     headless: bool = Field(
-        default=True,
+        default=False,
         description="Run Chromium in headless mode.",
     )
     viewport_width: int = Field(default=1280, ge=800)

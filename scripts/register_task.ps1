@@ -14,10 +14,10 @@ param(
 $ErrorActionPreference = "Stop"
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 $EnvFile = Join-Path $ProjectRoot ".env"
-$BatFile = Join-Path $PSScriptRoot "run_daily.bat"
+$VbsFile = Join-Path $PSScriptRoot "start_silent.vbs"
 
-if (-not (Test-Path $BatFile)) {
-    throw "Cannot find launcher script: $BatFile"
+if (-not (Test-Path $VbsFile)) {
+    throw "Cannot find launcher script: $VbsFile"
 }
 
 $FixedTime = ""
@@ -38,17 +38,17 @@ if (Test-Path $EnvFile) {
 
 if ($FixedTime) {
     $TriggerTime = $FixedTime
-    $Arguments = ""
-    Write-Host "Using fixed schedule mode: daily at $TriggerTime"
+    $VbsArgs = "`"$VbsFile`""
+    Write-Host "Using fixed schedule mode: daily at $TriggerTime (visible window at execution)"
 } else {
     $TriggerTime = $WindowStart
-    $Arguments = "--random-delay"
-    Write-Host "Using randomized window mode: triggers at $TriggerTime with --random-delay"
+    $VbsArgs = "`"$VbsFile`" --random-delay"
+    Write-Host "Using randomized window mode: silent wait from $TriggerTime, visible window at execution"
 }
 
 $Action = New-ScheduledTaskAction `
-    -Execute "cmd.exe" `
-    -Argument "/c `"$BatFile`" $Arguments" `
+    -Execute "wscript.exe" `
+    -Argument $VbsArgs `
     -WorkingDirectory $ProjectRoot
 
 $Trigger = New-ScheduledTaskTrigger -Daily -At $TriggerTime

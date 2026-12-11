@@ -46,9 +46,9 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--mode",
-        choices=("run", "login", "capture"),
+        choices=("run", "login", "capture", "wait"),
         default="run",
-        help="Execution mode: `run` (daily task), `login` (manual login), `capture` (take calibration screenshots).",
+        help="Execution mode: `run` (daily task), `login` (manual login), `capture` (screenshots), `wait` (sleep random window only).",
     )
     parser.add_argument(
         "--headed",
@@ -104,6 +104,9 @@ def main(argv: list[str] | None = None) -> int:
         return _run_login_mode(config)
     if args.mode == "capture":
         return _run_capture_mode(config)
+    if args.mode == "wait":
+        apply_random_delay_if_enabled(config, use_random_delay=args.random_delay)
+        return 0
 
     apply_random_delay_if_enabled(config, use_random_delay=args.random_delay)
 
