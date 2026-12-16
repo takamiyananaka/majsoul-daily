@@ -18,11 +18,15 @@ logger = logging.getLogger(__name__)
 def build_success_email(report: DailyRunReport, finished_at: datetime) -> tuple[str, str]:
     """Format subject and body for a successful daily run."""
     revive_text = "已领取" if report.revive_claimed else "未领取（可能今日已领或未达条件）"
+    mail_text = "已领取" if report.mail_claimed else "未领取（无附件或未配置模板）"
+    monthly_text = "已领取" if report.monthly_card_claimed else "未领取（今日已领/未开通或未配置模板）"
     subject = f"[雀魂日常] 执行成功 - 购买 {report.gifts_bought} 个礼物 / 复活币{revive_text}"
     body = (
         f"执行时间: {finished_at:%Y-%m-%d %H:%M:%S}\n"
         f"登录状态: {'正常' if report.logged_in else '未登录'}\n"
         f"清理弹窗数: {report.popups_closed}\n"
+        f"邮箱附件领取: {mail_text}\n"
+        f"月卡魂玉领取: {monthly_text}\n"
         f"购买礼物数量: {report.gifts_bought}\n"
         f"停止购买原因: {report.stopped_reason}\n"
         f"复活币领取: {revive_text}\n"

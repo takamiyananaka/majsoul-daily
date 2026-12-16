@@ -43,6 +43,19 @@ REQUIRED_TEMPLATES: tuple[str, ...] = (
     "claim_revive_btn.png",
 )
 
+OPTIONAL_MAIL_TEMPLATES: tuple[str, ...] = (
+    "mail_btn.png",
+    "mail_back_btn.png",
+)
+
+OPTIONAL_MONTHLY_CARD_TEMPLATES: tuple[str, ...] = (
+    "jade_icon.png",
+    "claim_monthly_btn.png",
+)
+
+# Offset from the center of the blue jade icon to its '+' button at 1280x720.
+JADE_ICON_TO_PLUS_OFFSET_X = 128
+
 
 @dataclass(frozen=True)
 class DailyRunReport:
@@ -53,6 +66,8 @@ class DailyRunReport:
     gifts_bought: int
     revive_claimed: bool
     stopped_reason: str
+    mail_claimed: bool = False
+    monthly_card_claimed: bool = False
 
 
 def validate_required_templates(interactor: ScreenInteractor) -> list[str]:
@@ -169,6 +184,125 @@ def ensure_lobby_ready(
     return popups_closed
 
 
+def _return_to_lobby(interactor: ScreenInteractor, max_steps: int = 4) -> bool:
+    """Try closing overlays or navigating back until the lobby anchor is visible."""
+    for _ in range(max_steps):
+        if interactor.find("lobby_anchor.png") is not None:
+            return True
+        if interactor.has_template_file("mail_back_btn.png") and interactor.click_if_found(
+            "mail_back_btn.png"
+        ):
+            continue
+        if interactor.has_template_file("confirm_dialog.png") and interactor.click_if_found(
+            "confirm_dialog.png"
+        ):
+            continue
+        if interactor.has_template_file("close_popup.png") and interactor.click_if_found(
+            "close_popup.png"
+        ):
+            continue
+        if interactor.has_template_file("back_home.png") and interactor.click_if_found(
+            "back_home.png"
+        ):
+            continue
+        time.sleep(0.5)
+    return interactor.find("lobby_anchor.png") is not None
+
+
+def claim_mail_attachments(interactor: ScreenInteractor) -> bool:
+    """Open mailbox, claim available attachments without deleting mail, and return to lobby."""
+    missing = [
+        name for name in OPTIONAL_MAIL_TEMPLATES if not interactor.has_template_file(name)
+    ]
+    if missing:
+        logger.info(
+            "Skipping mail attachment claim (missing optional templates: %s).",
+            ", ".join(missing),
+        )
+        return False
+
+    if interactor.wait_and_click("mail_btn.png", timeout_sec=6.0) is None:
+        logger.info("Mail button not found on lobby screen; skipping mail claim.")
+        return False
+
+    claimed = False
+    claim_templates = [
+        name
+        for name in ("mail_claim_all_btn.png", "mail_claim_btn.png")
+        if interactor.has_template_file(name)
+    ]
+    if claim_templates:
+        for tmpl_name in claim_templates:
+            if interactor.wait_and_click(tmpl_name, timeout_sec=3.0) is not None:
+                claimed = True
+                time.sleep(2.0)
+                logger.info("Mail attachments claimed successfully via %s.", tmpl_name)
+                break
+        if not claimed:
+            if (
+                interactor.has_template_file("mail_delete_btn.png")
+                and interactor.find("mail_delete_btn.png") is not None
+            ):
+                logger.info("Opened mail is already claimed (delete button shown; not deleting).")
+            else:
+                logger.info("No claimable mail attachments found.")
+    else:
+        if (
+            interactor.has_template_file("mail_delete_btn.png")
+            and interactor.find("mail_delete_btn.png") is not None
+        ):
+            logger.info(
+                "Opened mail is already claimed (delete button shown). "
+                "Add `mail_claim_btn.png` when an unclaimed mail arrives to enable auto-claim."
+            )
+        else:
+            logger.info(
+                "Mail claim template (`mail_claim_btn.png`) not configured yet; skipping click."
+            )
+
+    if not _return_to_lobby(interactor):
+        logger.warning("Could not confirm return to lobby after mail step.")
+    return claimed
+
+
+def claim_monthly_card(interactor: ScreenInteractor) -> bool:
+    """Claim daily monthly-card jade when subscribed. Never clicks purchase price buttons."""
+    if not interactor.has_template_file("claim_monthly_btn.png"):
+        logger.info(
+            "Skipping monthly card claim (`claim_monthly_btn.png` not configured; "
+            "capture it while subscribed so purchase price buttons are never clicked)."
+        )
+        return False
+
+    # Case 1: monthly card daily reward button is directly visible on lobby/popup.
+    if interactor.click_if_found("claim_monthly_btn.png", delay_after_sec=2.0) is not None:
+        logger.info("Monthly card jade claimed from lobby popup.")
+        _return_to_lobby(interactor)
+        return True
+
+    # Case 2: open Jade Shop via blue jade icon '+' offset.
+    if not interactor.has_template_file("jade_icon.png"):
+        logger.info("Skipping jade shop check (missing optional template: jade_icon.png).")
+        return False
+
+    jade_match = interactor.find("jade_icon.png")
+    if jade_match is None:
+        logger.info("Jade icon not found on lobby screen; skipping monthly card claim.")
+        return False
+
+    interactor.click_point(jade_match.x + JADE_ICON_TO_PLUS_OFFSET_X, jade_match.y, delay_after_sec=1.8)
+    claimed = interactor.wait_and_click("claim_monthly_btn.png", timeout_sec=4.0) is not None
+    if claimed:
+        time.sleep(2.0)
+        logger.info("Monthly card jade claimed successfully from jade shop.")
+    else:
+        logger.info("Monthly card jade not available (already claimed or not subscribed).")
+
+    if not _return_to_lobby(interactor):
+        logger.warning("Could not confirm return to lobby after monthly card step.")
+    return claimed
+
+
 def _is_purchase_affordable(interactor: ScreenInteractor) -> bool:
     """Distinguish gold 'Buy' button from grey disabled 'Buy' button."""
     gold_match = interactor.find("buy_confirm.png", threshold=0.75)
@@ -229,7 +363,7 @@ def buy_gifts_until_broke(
             gifts_bought += 1
             logger.info("Bought gift #%d (attempt %d).", gifts_bought, attempt)
 
-    if interactor.wait_and_click("back_home.png", timeout_sec=8.0) is None:
+    if not _return_to_lobby(interactor):
         interactor.save_debug_screenshot("back_home_missing")
         raise WorkflowError("Failed to return to lobby from shop.")
 
@@ -243,7 +377,15 @@ def claim_revive_coin(interactor: ScreenInteractor) -> bool:
         interactor.save_debug_screenshot("activity_btn_missing")
         raise WorkflowError("Failed to find Activity button on lobby screen.")
 
-    if interactor.wait_and_click("revive_coin_btn.png", timeout_sec=8.0) is None:
+    revive_clicked = interactor.wait_and_click("revive_coin_btn.png", timeout_sec=4.0)
+    if revive_clicked is None:
+        for _ in range(4):
+            interactor.scroll_at(210, 400, 320, delay_after_sec=0.8)
+            revive_clicked = interactor.click_if_found("revive_coin_btn.png")
+            if revive_clicked is not None:
+                break
+
+    if revive_clicked is None:
         interactor.save_debug_screenshot("revive_tab_missing")
         raise WorkflowError("Failed to find Revive Coin tab in Activity menu.")
 
@@ -258,7 +400,7 @@ def claim_revive_coin(interactor: ScreenInteractor) -> bool:
 
 
 def run_daily_workflow(page: Page, config: AppConfig) -> DailyRunReport:
-    """Execute the full daily routine: login -> buy gifts -> claim revive -> exit."""
+    """Execute the full daily routine: login -> claims -> buy gifts -> revive -> exit."""
     interactor = ScreenInteractor(
         page=page,
         templates_dir=config.templates_dir,
@@ -275,6 +417,8 @@ def run_daily_workflow(page: Page, config: AppConfig) -> DailyRunReport:
         )
 
     popups_closed = ensure_lobby_ready(page, interactor, config)
+    mail_claimed = claim_mail_attachments(interactor)
+    monthly_card_claimed = claim_monthly_card(interactor)
     gifts_bought, stopped_reason = buy_gifts_until_broke(interactor, config)
     revive_claimed = claim_revive_coin(interactor)
     time.sleep(2.0)
@@ -285,4 +429,6 @@ def run_daily_workflow(page: Page, config: AppConfig) -> DailyRunReport:
         gifts_bought=gifts_bought,
         revive_claimed=revive_claimed,
         stopped_reason=stopped_reason,
+        mail_claimed=mail_claimed,
+        monthly_card_claimed=monthly_card_claimed,
     )

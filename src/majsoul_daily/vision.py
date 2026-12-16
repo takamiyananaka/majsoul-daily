@@ -156,6 +156,18 @@ class ScreenInteractor:
             delay_after_sec if delay_after_sec is not None else self._action_delay_sec
         )
 
+    def scroll_at(
+        self,
+        x: int,
+        y: int,
+        delta_y: int,
+        delay_after_sec: float = 0.8,
+    ) -> None:
+        """Move cursor to `(x, y)` and scroll vertically by `delta_y` pixels."""
+        self._page.mouse.move(x, y)
+        self._page.mouse.wheel(0, delta_y)
+        time.sleep(delay_after_sec)
+
     def click_if_found(
         self,
         template_filename: str,
