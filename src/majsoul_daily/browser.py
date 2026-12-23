@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from types import TracebackType
 
 from playwright.sync_api import BrowserContext, Page, Playwright, sync_playwright
@@ -59,9 +60,19 @@ class MajsoulBrowser:
             )
             return self._page
         except Exception as err:
+            if self._page is not None:
+                try:
+                    shot_path = (
+                        self._config.logs_dir
+                        / f"launch_error_{datetime.now():%Y%m%d_%H%M%S}.png"
+                    )
+                    self._page.screenshot(path=str(shot_path), type="png", timeout=5000)
+                except Exception:
+                    pass
             self.close()
             raise BrowserLaunchError(
-                f"Failed to launch browser or load game canvas at {self._config.server_url}"
+                f"Failed to launch browser or load game canvas at {self._config.server_url} "
+                f"({type(err).__name__}: {err})"
             ) from err
 
     def __exit__(
