@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import logging
 import time
 from dataclasses import dataclass
@@ -10,7 +11,8 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from playwright.sync_api import Page
+from playwright.sync_api import CDPSession, Page
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 logger = logging.getLogger(__name__)
 
@@ -111,18 +113,32 @@ class ScreenInteractor:
         self._logs_dir = logs_dir
         self._default_threshold = default_threshold
         self._action_delay_sec = action_delay_sec
+        self._cdp_session: CDPSession | None = None
+
+    def _capture_png_bytes(self) -> bytes:
+        """Capture PNG bytes, falling back to CDP if Playwright waits on fonts."""
+        try:
+            return self._page.screenshot(type="png", timeout=8000)
+        except PlaywrightTimeoutError as err:
+            logger.warning(
+                "page.screenshot timed out (%s); falling back to CDP Page.captureScreenshot.",
+                err,
+            )
+            if self._cdp_session is None:
+                self._cdp_session = self._page.context.new_cdp_session(self._page)
+            result = self._cdp_session.send("Page.captureScreenshot", {"format": "png"})
+            return base64.b64decode(result["data"])
 
     def capture_screen(self) -> np.ndarray:
         """Capture current viewport as an OpenCV BGR image."""
-        png_bytes = self._page.screenshot(type="png")
-        return decode_screenshot_bytes(png_bytes)
+        return decode_screenshot_bytes(self._capture_png_bytes())
 
     def save_debug_screenshot(self, prefix: str) -> Path:
         """Save current viewport screenshot for troubleshooting."""
         self._logs_dir.mkdir(parents=True, exist_ok=True)
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         output_path = self._logs_dir / f"{prefix}_{timestamp}.png"
-        self._page.screenshot(path=str(output_path), type="png")
+        output_path.write_bytes(self._capture_png_bytes())
         logger.info("Saved debug screenshot: %s", output_path)
         return output_path
 

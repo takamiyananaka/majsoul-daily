@@ -120,3 +120,37 @@ def test_is_screen_black_and_screens_similar() -> None:
     assert is_screen_black(bright) is False
     assert screens_similar(black, black.copy()) is True
     assert screens_similar(black, bright) is False
+
+
+def test_screen_interactor_falls_back_to_cdp_on_screenshot_timeout(tmp_path: Path) -> None:
+    import base64
+    from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+    from majsoul_daily.vision import ScreenInteractor
+
+    img = np.full((20, 30, 3), 99, dtype=np.uint8)
+    ok, encoded = cv2.imencode(".png", img)
+    assert ok
+    b64_png = base64.b64encode(encoded.tobytes()).decode("ascii")
+
+    class DummyCDP:
+        def send(self, method: str, params: dict[str, str]) -> dict[str, str]:
+            assert method == "Page.captureScreenshot"
+            return {"data": b64_png}
+
+    class DummyContext:
+        def new_cdp_session(self, page: object) -> DummyCDP:
+            return DummyCDP()
+
+    class DummyPage:
+        context = DummyContext()
+
+        def screenshot(self, **kwargs: object) -> bytes:
+            raise PlaywrightTimeoutError("waiting for fonts to load...")
+
+    interactor = ScreenInteractor(
+        page=DummyPage(),  # type: ignore[arg-type]
+        templates_dir=tmp_path,
+        logs_dir=tmp_path,
+    )
+    frame = interactor.capture_screen()
+    assert frame.shape == (20, 30, 3)

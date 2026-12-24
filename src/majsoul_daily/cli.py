@@ -9,6 +9,8 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+
 from majsoul_daily.browser import BrowserLaunchError, MajsoulBrowser
 from majsoul_daily.config import AppConfig
 from majsoul_daily.notifier import (
@@ -124,7 +126,7 @@ def main(argv: list[str] | None = None) -> int:
             subject, body = build_success_email(report, datetime.now())
             send_email_notification(config, subject, body)
             return 0
-        except (MaintenanceError, BrowserLaunchError, LoginRequiredError) as err:
+        except (MaintenanceError, BrowserLaunchError, LoginRequiredError, PlaywrightTimeoutError) as err:
             has_more_attempts = attempt < max_attempts
             retry_minutes = (
                 config.transient_retry_interval_minutes if has_more_attempts else None
