@@ -37,6 +37,7 @@ class MajsoulBrowser:
                 args=[
                     "--disable-blink-features=AutomationControlled",
                     "--no-sandbox",
+                    "--mute-audio",
                     "--use-gl=angle",
                     "--use-angle=swiftshader",
                     "--enable-webgl",

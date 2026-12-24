@@ -17,5 +17,5 @@ If useRandomDelay Then
     shell.Run "cmd.exe /c """ & waitBat & """ --random-delay", 0, True
 End If
 
-' Step 2: Launch visible console + browser window when actual execution starts (window style 1 = normal).
-shell.Run "cmd.exe /c """ & runBat & """", 1, True
+' Step 2: Run daily workflow silently in background (window style 0 = hidden).
+shell.Run "cmd.exe /c """ & runBat & """", 0, True
